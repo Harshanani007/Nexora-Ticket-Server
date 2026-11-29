@@ -1,0 +1,44 @@
+databases:
+  - name: nexora-db
+    databaseName: nexora
+    user: nexora
+    postgresMajorVersion: "17"
+    region: singapore
+
+services:
+  - type: web
+    name: nexora-ticketing-api
+    runtime: docker
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+
+      - key: DB_HOST
+        fromDatabase:
+          name: nexora-db
+          property: host
+
+      - key: DB_PORT
+        fromDatabase:
+          name: nexora-db
+          property: port
+
+      - key: DB_NAME
+        fromDatabase:
+          name: nexora-db
+          property: database
+
+      - key: DB_USERNAME
+        fromDatabase:
+          name: nexora-db
+          property: user
+
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: nexora-db
+          property: password
