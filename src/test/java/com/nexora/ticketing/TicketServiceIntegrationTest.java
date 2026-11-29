@@ -1,0 +1,87 @@
+package com.nexora.ticketing;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+
+import com.nexora.ticketing.dto.ActivationRequest;
+import com.nexora.ticketing.dto.BackupRecoveryRequest;
+import com.nexora.ticketing.dto.BatchImportResponse;
+import com.nexora.ticketing.dto.ScanResponse;
+import com.nexora.ticketing.entity.ScanAttempt;
+import com.nexora.ticketing.repository.ScanAttemptRepository;
+import com.nexora.ticketing.repository.TicketRepository;
+import com.nexora.ticketing.service.TicketService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+
+@SpringBootTest
+class TicketServiceIntegrationTest {
+    @Autowired TicketService ticketService;
+    @Autowired TicketRepository ticketRepository;
+    @Autowired ScanAttemptRepository scanAttemptRepository;
+
+    @BeforeEach
+    void cleanDatabase() {
+        scanAttemptRepository.deleteAll();
+        ticketRepository.deleteAll();
+    }
+
+    @Test
+    void importedTicketMustBeActivatedAndCanOnlyBeRedeemedOnce() {
+        String qrToken = "test-random-qr-token-1001";
+        String backupCode = "ABCD-1234";
+        String csv = manifestRow("NX27-OFF-TEST-0001", qrToken, backupCode);
+
+        BatchImportResponse imported = ticketService.importManifest(new ByteArrayInputStream(csv.getBytes(StandardCharsets.UTF_8)));
+        assertThat(imported.inserted()).isEqualTo(1);
+
+        ScanResponse beforeActivation = ticketService.scanQr(
+                "NX27|v1|UNBOUND2K27|NX27-OFF-TEST-0001|" + qrToken, "GATE-01", "gate1");
+        assertThat(beforeActivation.valid()).isFalse();
+        assertThat(beforeActivation.code()).isEqualTo("NOT_ACTIVATED");
+
+        ticketService.activate("NX27-OFF-TEST-0001", new ActivationRequest("TEST-PAID"), "admin");
+
+        ScanResponse first = ticketService.scanQr(
+                "NX27|v1|UNBOUND2K27|NX27-OFF-TEST-0001|" + qrToken, "GATE-01", "gate1");
+        ScanResponse second = ticketService.scanQr(
+                "NX27|v1|UNBOUND2K27|NX27-OFF-TEST-0001|" + qrToken, "GATE-02", "gate2");
+
+        assertThat(first.valid()).isTrue();
+        assertThat(first.code()).isEqualTo("ACCEPTED");
+        assertThat(second.valid()).isFalse();
+        assertThat(second.code()).isEqualTo("DUPLICATE");
+        assertThat(ticketRepository.count()).isEqualTo(1);
+        assertThat(scanAttemptRepository.count()).isEqualTo(3);
+    }
+
+    @Test
+    void backupCodeRecoveryRequiresSerialAndCorrectCode() {
+        String qrToken = "test-random-qr-token-1002";
+        String backupCode = "WXYZ-9876";
+        String csv = manifestRow("NX27-OFF-TEST-0002", qrToken, backupCode);
+        ticketService.importManifest(new ByteArrayInputStream(csv.getBytes(StandardCharsets.UTF_8)));
+        ticketService.activate("NX27-OFF-TEST-0002", new ActivationRequest("TEST-PAID"), "admin");
+
+        ScanResponse wrong = ticketService.recoverWithBackup(
+                new BackupRecoveryRequest("NX27-OFF-TEST-0002", "NOPE-0000", "GATE-01"), "gate1");
+        ScanResponse correct = ticketService.recoverWithBackup(
+                new BackupRecoveryRequest("NX27-OFF-TEST-0002", backupCode, "GATE-01"), "gate1");
+
+        assertThat(wrong.valid()).isFalse();
+        assertThat(wrong.code()).isEqualTo("BACKUP_INVALID");
+        assertThat(correct.valid()).isTrue();
+        assertThat(correct.code()).isEqualTo("ACCEPTED");
+    }
+
+    private String manifestRow(String ticketNumber, String qrToken, String backupCode) {
+        String qrHash = com.nexora.ticketing.util.Hashing.sha256(qrToken);
+        String backupHash = com.nexora.ticketing.util.Hashing.sha256(backupCode);
+        return "ticket_number,batch_id,event_code,event_name,event_date,venue,ticket_type,quantity,face_value_inr,sales_channel,status,qr_payload_version,qr_token_sha256,backup_code_sha256\n"
+                + ticketNumber + ",TEST-BATCH,UNBOUND2K27,Test Event,2026-12-31,Test Venue,STAG / SINGLE ENTRY,1,2500,OFFLINE,UNISSUED,1," + qrHash + "," + backupHash + "\n";
+    }
+}

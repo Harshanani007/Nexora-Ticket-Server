@@ -1,0 +1,30 @@
+package com.nexora.ticketing.repository;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+
+import com.nexora.ticketing.entity.Ticket;
+import com.nexora.ticketing.entity.TicketStatus;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+public interface TicketRepository extends JpaRepository<Ticket, java.util.UUID> {
+    Optional<Ticket> findByTicketNumber(String ticketNumber);
+    boolean existsByTicketNumber(String ticketNumber);
+    List<Ticket> findAllByOrderByTicketNumberAsc();
+    long countByStatus(TicketStatus status);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update Ticket t set t.status = :redeemed, t.redeemedAt = :redeemedAt, " +
+            "t.redeemedBy = :redeemedBy, t.gateId = :gateId " +
+            "where t.ticketNumber = :ticketNumber and t.status = :active")
+    int redeemIfActive(@Param("ticketNumber") String ticketNumber,
+                       @Param("active") TicketStatus active,
+                       @Param("redeemed") TicketStatus redeemed,
+                       @Param("redeemedAt") Instant redeemedAt,
+                       @Param("redeemedBy") String redeemedBy,
+                       @Param("gateId") String gateId);
+}
