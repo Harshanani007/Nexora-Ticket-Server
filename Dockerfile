@@ -1,13 +1,20 @@
+# Build the Spring Boot application
 FROM maven:3.9-eclipse-temurin-21 AS build
-WORKDIR /workspace
+
+WORKDIR /app
+
 COPY pom.xml .
 COPY src ./src
-RUN mvn -B package
 
+RUN mvn clean package -DskipTests
+
+# Run the application
 FROM eclipse-temurin:21-jre
+
 WORKDIR /app
-RUN useradd --system --uid 10001 nexora
-COPY --from=build /workspace/target/nexora-ticketing-api-0.1.0.jar /app/app.jar
-USER 10001
+
+COPY --from=build /app/target/*.jar app.jar
+
 EXPOSE 8080
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "/app/app.jar"]
+
+CMD ["java", "-jar", "app.jar"]
