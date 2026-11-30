@@ -37,7 +37,7 @@ nexora:
     staff:
       users: "${NEXORA_STAFF_USERS:gate1:dev-gate-change-me}"
   cors:
-    allowed-origins: ${NEXORA_CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
+    allowed-origins: ${NEXORA_CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173,https://nexora-ticket-ui.onrender.com}
   scanner:
     backup-max-failed-attempts: 5
     backup-lock-minutes: 10
