@@ -29,6 +29,7 @@ import org.springframework.web.bind.annotation.RequestPart;
 @RestController
 @RequestMapping("/api/admin")
 public class AdminController {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(AdminController.class);
     private final TicketService ticketService;
 
     public AdminController(TicketService ticketService) {
@@ -61,8 +62,10 @@ public class AdminController {
     }
 
     @DeleteMapping("/tickets")
-    public DeleteTicketsResponse deleteTickets(@RequestBody DeleteTicketsRequest request) {
-        return ticketService.deleteTickets(request);
+    public DeleteTicketsResponse deleteTickets(@RequestBody DeleteTicketsRequest request, Authentication authentication) {
+        DeleteTicketsResponse result = ticketService.deleteTickets(request);
+        log.warn("Super-admin {} permanently deleted {} ticket(s): {}", authentication.getName(), result.deleted(), request.ticketNumbers());
+        return result;
     }
 
     @PostMapping("/tickets/{ticketNumber}/activate")

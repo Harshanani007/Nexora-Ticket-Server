@@ -166,7 +166,7 @@ public class TicketService {
     @Transactional
     public DeleteTicketsResponse deleteTickets(DeleteTicketsRequest request) {
         if (request == null || request.ticketNumbers() == null || request.ticketNumbers().isEmpty()) {
-            throw new IllegalArgumentException("Select at least one unissued ticket.");
+            throw new IllegalArgumentException("Select at least one ticket.");
         }
         Set<String> numbers = new java.util.LinkedHashSet<>();
         for (String number : request.ticketNumbers()) {
@@ -176,14 +176,14 @@ public class TicketService {
             numbers.add(number);
         }
         // Apply the status condition at deletion time, not just during a prior read.
-        // If any selected ticket is missing or no longer unissued, roll back the entire request.
+        // If any selected ticket is missing or no longer eligible, roll back the entire request.
         int deleted = entityManager.createQuery(
-                "delete from Ticket t where t.ticketNumber in :numbers and t.status = :status")
+                "delete from Ticket t where t.ticketNumber in :numbers and t.status in :statuses")
                 .setParameter("numbers", numbers)
-                .setParameter("status", TicketStatus.UNISSUED)
+                .setParameter("statuses", List.of(TicketStatus.UNISSUED, TicketStatus.REDEEMED, TicketStatus.CANCELLED))
                 .executeUpdate();
         if (deleted != numbers.size()) {
-            throw new IllegalStateException("Selection contains a missing or non-unissued ticket. Nothing was deleted. Refresh inventory and select only unissued tickets.");
+            throw new IllegalStateException("Selection contains a missing or active ticket. Nothing was deleted. Refresh inventory and cancel active tickets before deletion.");
         }
         return new DeleteTicketsResponse(deleted);
     }
