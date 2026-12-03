@@ -21,6 +21,8 @@ import com.nexora.ticketing.dto.ActivationRequest;
 import com.nexora.ticketing.dto.BackupRecoveryRequest;
 import com.nexora.ticketing.dto.BatchImportResponse;
 import com.nexora.ticketing.dto.DashboardResponse;
+import com.nexora.ticketing.dto.DeleteTicketsRequest;
+import com.nexora.ticketing.dto.DeleteTicketsResponse;
 import com.nexora.ticketing.dto.RecentScanView;
 import com.nexora.ticketing.dto.ScanResponse;
 import com.nexora.ticketing.dto.TicketView;
@@ -30,6 +32,8 @@ import com.nexora.ticketing.entity.TicketStatus;
 import com.nexora.ticketing.repository.ScanAttemptRepository;
 import com.nexora.ticketing.repository.TicketRepository;
 import com.nexora.ticketing.util.Hashing;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,6 +43,9 @@ public class TicketService {
     private static final Pattern SHA256 = Pattern.compile("^[a-fA-F0-9]{64}$");
     private static final Pattern TICKET_NUMBER = Pattern.compile("^[A-Za-z0-9_-]{1,64}$");
     private static final String QR_PREFIX = "NX27";
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     private final TicketRepository tickets;
     private final ScanAttemptRepository scans;
@@ -154,6 +161,31 @@ public class TicketService {
         tickets.saveAll(toSave);
         return new BatchImportResponse(batchId, inserted, alreadyImported, inserted + alreadyImported,
                 "Manifest imported. Tickets remain UNISSUED until an administrator confirms payment and activates them.");
+    }
+
+    @Transactional
+    public DeleteTicketsResponse deleteTickets(DeleteTicketsRequest request) {
+        if (request == null || request.ticketNumbers() == null || request.ticketNumbers().isEmpty()) {
+            throw new IllegalArgumentException("Select at least one unissued ticket.");
+        }
+        Set<String> numbers = new java.util.LinkedHashSet<>();
+        for (String number : request.ticketNumbers()) {
+            if (number == null || !TICKET_NUMBER.matcher(number).matches()) {
+                throw new IllegalArgumentException("Invalid ticket number in selection.");
+            }
+            numbers.add(number);
+        }
+        // Apply the status condition at deletion time, not just during a prior read.
+        // If any selected ticket is missing or no longer unissued, roll back the entire request.
+        int deleted = entityManager.createQuery(
+                "delete from Ticket t where t.ticketNumber in :numbers and t.status = :status")
+                .setParameter("numbers", numbers)
+                .setParameter("status", TicketStatus.UNISSUED)
+                .executeUpdate();
+        if (deleted != numbers.size()) {
+            throw new IllegalStateException("Selection contains a missing or non-unissued ticket. Nothing was deleted. Refresh inventory and select only unissued tickets.");
+        }
+        return new DeleteTicketsResponse(deleted);
     }
 
     @Transactional
