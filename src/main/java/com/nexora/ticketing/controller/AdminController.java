@@ -5,6 +5,8 @@ import java.util.List;
 
 import com.nexora.ticketing.dto.ActivationRequest;
 import com.nexora.ticketing.dto.BatchImportResponse;
+import com.nexora.ticketing.dto.DeleteTicketsRequest;
+import com.nexora.ticketing.dto.DeleteTicketsResponse;
 import com.nexora.ticketing.dto.DashboardResponse;
 import com.nexora.ticketing.dto.TicketView;
 import com.nexora.ticketing.service.TicketService;
@@ -13,6 +15,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -55,6 +58,11 @@ public class AdminController {
     public List<TicketView> tickets(@RequestParam(required = false) String q,
                                     @RequestParam(required = false) String status) {
         return ticketService.listTickets(q, status);
+    }
+
+    @DeleteMapping("/tickets")
+    public DeleteTicketsResponse deleteTickets(@RequestBody DeleteTicketsRequest request) {
+        return ticketService.deleteTickets(request);
     }
 
     @PostMapping("/tickets/{ticketNumber}/activate")

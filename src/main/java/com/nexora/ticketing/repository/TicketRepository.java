@@ -15,6 +15,7 @@ public interface TicketRepository extends JpaRepository<Ticket, java.util.UUID> 
     Optional<Ticket> findByTicketNumber(String ticketNumber);
     boolean existsByTicketNumber(String ticketNumber);
     List<Ticket> findAllByOrderByTicketNumberAsc();
+    List<Ticket> findAllByTicketNumberIn(List<String> ticketNumbers);
     long countByStatus(TicketStatus status);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
