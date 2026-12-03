@@ -36,9 +36,22 @@ public class SecurityConfig {
             PasswordEncoder encoder,
             @Value("${nexora.security.admin.username}") String adminUsername,
             @Value("${nexora.security.admin.password}") String adminPassword,
-            @Value("${nexora.security.staff.users}") String staffUsers) {
+            @Value("${nexora.security.staff.users}") String staffUsers,
+            @Value("${NEXORA_SUPER_ADMIN_USERNAME:superadmin}") String superAdminUsername,
+            @Value("${NEXORA_SUPER_ADMIN_PASSWORD:}") String superAdminPassword) {
         InMemoryUserDetailsManager manager = new InMemoryUserDetailsManager();
         manager.createUser(User.withUsername(adminUsername).password(encoder.encode(adminPassword)).roles("ADMIN").build());
+        boolean superAdminEnabled = !superAdminPassword.isBlank();
+        if (superAdminEnabled) {
+            if (superAdminUsername.isBlank() || superAdminUsername.contains(":") || manager.userExists(superAdminUsername)) {
+                throw new IllegalStateException("Configure a distinct, non-empty super-admin username.");
+            }
+            if (superAdminPassword.length() < 16 || superAdminPassword.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
+                throw new IllegalStateException("Super-admin password must have at least 16 characters and at most 72 UTF-8 bytes.");
+            }
+            manager.createUser(User.withUsername(superAdminUsername).password(encoder.encode(superAdminPassword))
+                    .roles("ADMIN", "SUPER_ADMIN").build());
+        }
         int staffCount = 0;
         for (String entry : staffUsers.split(";")) {
             String credential = entry.trim();
@@ -49,14 +62,14 @@ public class SecurityConfig {
             }
             String username = credential.substring(0, separator).trim();
             String password = credential.substring(separator + 1);
-            if (username.isBlank() || password.isBlank() || username.equals(adminUsername)) {
+            if (username.isBlank() || password.isBlank() || manager.userExists(username)) {
                 throw new IllegalStateException("Gate usernames and passwords must be non-empty and must not reuse the admin username.");
             }
             manager.createUser(User.withUsername(username).password(encoder.encode(password)).roles("STAFF").build());
             staffCount++;
         }
         if (staffCount == 0) throw new IllegalStateException("Configure at least one gate user in NEXORA_STAFF_USERS.");
-        log.info("Configured authentication users: 1 administrator and {} gate staff account(s)", staffCount);
+        log.info("Configured authentication users: 1 administrator, {} gate staff account(s); super-admin enabled: {}", staffCount, superAdminEnabled);
         return manager;
     }
 
@@ -69,6 +82,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/api/health").permitAll()
                         .requestMatchers("/api/auth/me").authenticated()
+                        .requestMatchers(HttpMethod.DELETE, "/api/admin/**").hasRole("SUPER_ADMIN")
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/scanner/**").hasAnyRole("ADMIN", "STAFF")
                         .anyRequest().denyAll())
