@@ -98,6 +98,23 @@ class TicketServiceIntegrationTest {
         assertThat(ticketRepository.count()).isEqualTo(1);
     }
 
+    @Test
+    void deletesCancelledAndRedeemedTicketsWhileKeepingScanHistory() {
+        String cancelled = "NX27-OFF-DELETE-CANCELLED";
+        String redeemed = "NX27-OFF-DELETE-REDEEMED";
+        for (String number : java.util.List.of(cancelled, redeemed)) {
+            String csv = manifestRow(number, "token-" + number, "KEY-" + number);
+            ticketService.importManifest(new ByteArrayInputStream(csv.getBytes(StandardCharsets.UTF_8)));
+        }
+        ticketService.cancel(cancelled, "admin");
+        ticketService.activate(redeemed, new ActivationRequest("TEST-PAID"), "admin");
+        assertThat(ticketService.scanQr("NX27|v1|UNBOUND2K27|" + redeemed + "|token-" + redeemed, "GATE-01", "gate1").valid()).isTrue();
+        assertThat(ticketService.deleteTickets(new com.nexora.ticketing.dto.DeleteTicketsRequest(
+                java.util.List.of(cancelled, redeemed))).deleted()).isEqualTo(2);
+        assertThat(ticketRepository.count()).isZero();
+        assertThat(scanAttemptRepository.count()).isEqualTo(1);
+    }
+
     private String manifestRow(String ticketNumber, String qrToken, String backupCode) {
         String qrHash = com.nexora.ticketing.util.Hashing.sha256(qrToken);
         String backupHash = com.nexora.ticketing.util.Hashing.sha256(backupCode);
