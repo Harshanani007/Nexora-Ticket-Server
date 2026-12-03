@@ -78,6 +78,26 @@ class TicketServiceIntegrationTest {
         assertThat(correct.code()).isEqualTo("ACCEPTED");
     }
 
+    @Test
+    void deletesSelectedUnissuedTicketsAndPreservesActiveStock() {
+        String first = "NX27-OFF-DELETE-0001";
+        String second = "NX27-OFF-DELETE-0002";
+        String third = "NX27-OFF-DELETE-0003";
+        for (String number : java.util.List.of(first, second, third)) {
+            String csv = manifestRow(number, "token-" + number, "KEY-" + number);
+            ticketService.importManifest(new ByteArrayInputStream(csv.getBytes(StandardCharsets.UTF_8)));
+        }
+        ticketService.activate(third, new ActivationRequest("TEST-PAID"), "admin");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> ticketService.deleteTickets(
+                new com.nexora.ticketing.dto.DeleteTicketsRequest(java.util.List.of(first, third))))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(ticketRepository.count()).isEqualTo(3);
+        assertThat(ticketService.deleteTickets(new com.nexora.ticketing.dto.DeleteTicketsRequest(
+                java.util.List.of(first, second))).deleted()).isEqualTo(2);
+        assertThat(ticketRepository.findByTicketNumber(third)).isPresent();
+        assertThat(ticketRepository.count()).isEqualTo(1);
+    }
+
     private String manifestRow(String ticketNumber, String qrToken, String backupCode) {
         String qrHash = com.nexora.ticketing.util.Hashing.sha256(qrToken);
         String backupHash = com.nexora.ticketing.util.Hashing.sha256(backupCode);
