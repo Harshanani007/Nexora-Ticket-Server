@@ -53,6 +53,24 @@ public class Ticket {
     @Column(name = "face_value_inr", nullable = false, precision = 12, scale = 2)
     private BigDecimal faceValueInr;
 
+    @Column(name = "selling_price_inr", precision = 12, scale = 2)
+    private BigDecimal sellingPriceInr;
+    @Column(name = "price_change_reason", length = 200)
+    private String priceChangeReason;
+    @Column(name = "price_changed_by", length = 100)
+    private String priceChangedBy;
+    @Column(name = "price_changed_at")
+    private Instant priceChangedAt;
+
+    public BigDecimal getSellingPriceInr() { return sellingPriceInr == null ? faceValueInr : sellingPriceInr; }
+    public void setSellingPriceInr(BigDecimal value) { sellingPriceInr = value; }
+    public String getPriceChangeReason() { return priceChangeReason; }
+    public void setPriceChangeReason(String value) { priceChangeReason = value; }
+    public String getPriceChangedBy() { return priceChangedBy; }
+    public void setPriceChangedBy(String value) { priceChangedBy = value; }
+    public Instant getPriceChangedAt() { return priceChangedAt; }
+    public void setPriceChangedAt(Instant value) { priceChangedAt = value; }
+
     @Column(name = "sales_channel", nullable = false, length = 32)
     private String salesChannel;
 
