@@ -13,6 +13,9 @@ import org.springframework.data.repository.query.Param;
 
 public interface TicketRepository extends JpaRepository<Ticket, java.util.UUID> {
     Optional<Ticket> findByTicketNumber(String ticketNumber);
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from Ticket t where t.ticketNumber = :ticketNumber")
+    Optional<Ticket> findForUpdate(@Param("ticketNumber") String ticketNumber);
     boolean existsByTicketNumber(String ticketNumber);
     List<Ticket> findAllByOrderByTicketNumberAsc();
     List<Ticket> findAllByTicketNumberIn(List<String> ticketNumbers);
