@@ -189,8 +189,34 @@ public class TicketService {
     }
 
     @Transactional
+    public TicketView updatePrice(String ticketNumber, BigDecimal sellingPriceInr, String reason, String username) {
+        if (sellingPriceInr == null || sellingPriceInr.signum() < 0
+                || sellingPriceInr.compareTo(new BigDecimal("9999999999.99")) > 0
+                || sellingPriceInr.stripTrailingZeros().scale() > 2) {
+            throw new IllegalArgumentException("Enter a non-negative selling price with at most two decimal places.");
+        }
+        String note = trimToNull(reason);
+        if (note == null || note.length() > 200) {
+            throw new IllegalArgumentException("Enter a price adjustment reason (up to 200 characters).");
+        }
+        Ticket ticket = tickets.findForUpdate(ticketNumber)
+                .orElseThrow(() -> new IllegalArgumentException("Ticket was not found: " + ticketNumber));
+        if (ticket.getStatus() != TicketStatus.UNISSUED) {
+            throw new IllegalStateException("Only unissued tickets can be repriced. Completed sales are locked.");
+        }
+        BigDecimal previous = ticket.getSellingPriceInr();
+        ticket.setSellingPriceInr(sellingPriceInr.setScale(2));
+        ticket.setPriceChangeReason(note);
+        ticket.setPriceChangedBy(username);
+        ticket.setPriceChangedAt(Instant.now());
+        org.slf4j.LoggerFactory.getLogger(TicketService.class).info(
+                "Ticket price changed: ticket={} operator={} old={} new={}", ticketNumber, username, previous, sellingPriceInr);
+        return toView(tickets.save(ticket));
+    }
+
+    @Transactional
     public TicketView activate(String ticketNumber, ActivationRequest request, String username) {
-        Ticket ticket = tickets.findByTicketNumber(ticketNumber)
+        Ticket ticket = tickets.findForUpdate(ticketNumber)
                 .orElseThrow(() -> new IllegalArgumentException("Ticket was not found: " + ticketNumber));
         if (ticket.getStatus() != TicketStatus.UNISSUED) {
             throw new IllegalStateException("Only UNISSUED tickets can be activated. Current status: " + ticket.getStatus());
@@ -215,7 +241,7 @@ public class TicketService {
 
     @Transactional
     public TicketView cancel(String ticketNumber, String username) {
-        Ticket ticket = tickets.findByTicketNumber(ticketNumber)
+        Ticket ticket = tickets.findForUpdate(ticketNumber)
                 .orElseThrow(() -> new IllegalArgumentException("Ticket was not found: " + ticketNumber));
         if (ticket.getStatus() == TicketStatus.REDEEMED) {
             throw new IllegalStateException("A redeemed ticket cannot be cancelled.");
@@ -340,7 +366,7 @@ public class TicketService {
 
     @Transactional(readOnly = true)
     public byte[] attendanceCsv() {
-        StringBuilder csv = new StringBuilder("ticket_number,batch_id,ticket_type,status,face_value_inr,activated_at,redeemed_at,redeemed_by,gate_id\n");
+        StringBuilder csv = new StringBuilder("ticket_number,batch_id,ticket_type,status,face_value_inr,activated_at,redeemed_at,redeemed_by,gate_id,selling_price_inr,discount_inr,price_change_reason,price_changed_by,price_changed_at\n");
         for (Ticket ticket : tickets.findAllByOrderByTicketNumberAsc()) {
             csv.append(csv(ticket.getTicketNumber())).append(',')
                     .append(csv(ticket.getBatchId())).append(',')
@@ -350,7 +376,12 @@ public class TicketService {
                     .append(csv(ticket.getActivatedAt() == null ? "" : ticket.getActivatedAt().toString())).append(',')
                     .append(csv(ticket.getRedeemedAt() == null ? "" : ticket.getRedeemedAt().toString())).append(',')
                     .append(csv(ticket.getRedeemedBy())).append(',')
-                    .append(csv(ticket.getGateId())).append('\n');
+                    .append(csv(ticket.getGateId())).append(',')
+                    .append(csv(ticket.getSellingPriceInr().toPlainString())).append(',')
+                    .append(csv(ticket.getFaceValueInr().subtract(ticket.getSellingPriceInr()).toPlainString())).append(',')
+                    .append(csv(ticket.getPriceChangeReason())).append(',')
+                    .append(csv(ticket.getPriceChangedBy())).append(',')
+                    .append(csv(ticket.getPriceChangedAt() == null ? "" : ticket.getPriceChangedAt().toString())).append('\n');
         }
         return csv.toString().getBytes(StandardCharsets.UTF_8);
     }
@@ -404,7 +435,7 @@ public class TicketService {
     private TicketView toView(Ticket t) {
         return new TicketView(t.getTicketNumber(), t.getBatchId(), t.getEventName(), t.getEventDate(), t.getVenue(),
                 t.getTicketType(), t.getFaceValueInr(), t.getSalesChannel(), t.getStatus().name(),
-                t.getPaymentReference(), t.getActivatedAt(), t.getRedeemedAt(), t.getRedeemedBy(), t.getGateId());
+                t.getPaymentReference(), t.getActivatedAt(), t.getRedeemedAt(), t.getRedeemedBy(), t.getGateId(), t.getSellingPriceInr(), t.getPriceChangeReason(), t.getPriceChangedBy(), t.getPriceChangedAt());
     }
 
     private String normaliseGate(String gateId) {
