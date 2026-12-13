@@ -68,6 +68,16 @@ public class AdminController {
         return result;
     }
 
+    public record PriceRequest(java.math.BigDecimal sellingPriceInr, String reason) {}
+
+    @PostMapping("/tickets/{ticketNumber}/price")
+    public TicketView updatePrice(@PathVariable String ticketNumber,
+                                  @RequestBody PriceRequest request,
+                                  Authentication authentication) {
+        if (request == null) throw new IllegalArgumentException("Price request is required.");
+        return ticketService.updatePrice(ticketNumber, request.sellingPriceInr(), request.reason(), authentication.getName());
+    }
+
     @PostMapping("/tickets/{ticketNumber}/activate")
     public TicketView activate(@PathVariable String ticketNumber,
                                @RequestBody(required = false) ActivationRequest request,

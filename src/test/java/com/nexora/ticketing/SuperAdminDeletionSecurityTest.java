@@ -38,11 +38,25 @@ class SuperAdminDeletionSecurityTest {
                 + Hashing.sha256("test-token") + "," + Hashing.sha256("TEST-KEY") + "\n";
         ticketService.importManifest(new ByteArrayInputStream(csv.getBytes(StandardCharsets.UTF_8)));
 
+        assertThat(reprice(number, "testgate", "test-gate-password")).isEqualTo(403);
+        assertThat(reprice(number, "testadmin", "test-admin-password")).isEqualTo(200);
+        assertThat(reprice(number, "testsuper", "test-super-password-123")).isEqualTo(200);
+        assertThat(tickets.findByTicketNumber(number).orElseThrow().getSellingPriceInr()).isEqualByComparingTo("2400");
         assertThat(delete(number, "testadmin", "test-admin-password")).isEqualTo(403);
         assertThat(delete(number, "testgate", "test-gate-password")).isEqualTo(403);
         assertThat(tickets.findByTicketNumber(number)).isPresent();
         assertThat(delete(number, "testsuper", "test-super-password-123")).isEqualTo(200);
         assertThat(tickets.findByTicketNumber(number)).isEmpty();
+    }
+
+    private int reprice(String number, String username, String password) throws Exception {
+        String auth = Base64.getEncoder().encodeToString((username + ":" + password).getBytes(StandardCharsets.UTF_8));
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/admin/tickets/" + number + "/price"))
+                .header("Authorization", "Basic " + auth)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"sellingPriceInr\":2400,\"reason\":\"Test discount\"}"))
+                .build();
+        return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
     }
 
     private int delete(String number, String username, String password) throws Exception {

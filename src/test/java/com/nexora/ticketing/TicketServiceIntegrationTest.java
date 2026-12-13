@@ -115,6 +115,30 @@ class TicketServiceIntegrationTest {
         assertThat(scanAttemptRepository.count()).isEqualTo(1);
     }
 
+    @Test
+    void adminCanDiscountUnissuedTicketWithoutChangingOriginalPriceOrQr() {
+        String number = "NX27-PRICE-TEST";
+        String token = "price-test-token";
+        byte[] csv = manifestRow(number, token, "PRICE-KEY").getBytes(StandardCharsets.UTF_8);
+        ticketService.importManifest(new ByteArrayInputStream(csv));
+        var changed = ticketService.updatePrice(number, new java.math.BigDecimal("2400"), "Promotional discount", "admin");
+        assertThat(changed.faceValueInr()).isEqualByComparingTo("2500");
+        assertThat(changed.sellingPriceInr()).isEqualByComparingTo("2400");
+        assertThat(changed.priceChangedBy()).isEqualTo("admin");
+        assertThat(changed.priceChangeReason()).isEqualTo("Promotional discount");
+        assertThat(ticketService.importManifest(new ByteArrayInputStream(csv)).alreadyImported()).isEqualTo(1);
+        assertThat(ticketService.listTickets(number, null).getFirst().sellingPriceInr()).isEqualByComparingTo("2400");
+        assertThat(new String(ticketService.attendanceCsv(), StandardCharsets.UTF_8)).contains("selling_price_inr,discount_inr").contains("2400.00", "100.00");
+        for (String invalid : java.util.List.of("-1", "1.001", "10000000000")) {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> ticketService.updatePrice(number,
+                    new java.math.BigDecimal(invalid), "Invalid test", "admin")).isInstanceOf(IllegalArgumentException.class);
+        }
+        ticketService.activate(number, new ActivationRequest("TEST-PAID"), "admin");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> ticketService.updatePrice(number,
+                new java.math.BigDecimal("2300"), "Late adjustment", "admin")).isInstanceOf(IllegalStateException.class);
+        assertThat(ticketService.scanQr("NX27|v1|UNBOUND2K27|" + number + "|" + token, "GATE-01", "gate1").valid()).isTrue();
+    }
+
     private String manifestRow(String ticketNumber, String qrToken, String backupCode) {
         String qrHash = com.nexora.ticketing.util.Hashing.sha256(qrToken);
         String backupHash = com.nexora.ticketing.util.Hashing.sha256(backupCode);
